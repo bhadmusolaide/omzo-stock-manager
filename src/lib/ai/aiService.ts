@@ -3,13 +3,41 @@ import { calculateFeedPrediction } from './feedPrediction';
 import { calculateGrowthProjection } from './growthProjection';
 import { calculatePricingSuggestion } from './pricingSuggestion';
 import { calculateOrderProfitability } from './orderProfitability';
+import { calculateFeedConversion } from './feedConversion';
+import { calculateMortalityAlert } from './mortalityAlert';
+import { calculateHarvestTiming } from './harvestTiming';
+import { calculateCreditRisk } from './creditRisk';
 
 export interface AIInsight {
   id?: string;
-  related_batch_id?: string;
+  related_batch_id?: string | null;
   insight_type: string;
   insight_value: any;
   created_at?: string;
+}
+
+/**
+ * Run an async task over a list of items, keeping at most `limit` tasks in
+ * flight at once.
+ */
+async function runWithConcurrency<T>(
+  items: T[],
+  limit: number,
+  task: (item: T) => Promise<void>
+): Promise<void> {
+  if (items.length === 0) return;
+
+  let cursor = 0;
+  const workerCount = Math.min(Math.max(1, limit), items.length);
+
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (cursor < items.length) {
+      const current = items[cursor++];
+      await task(current);
+    }
+  });
+
+  await Promise.all(workers);
 }
 
 /**
@@ -40,15 +68,19 @@ export async function recalculateAllInsights(): Promise<{ success: boolean; mess
       throw new Error(`Error fetching orders: ${ordersError.message}`);
     }
     
-    // Process all batches
-    for (const batch of batches) {
-      await processBatchInsights(batch.id);
-    }
-    
-    // Process all orders
-    for (const order of orders) {
-      await processOrderInsights(order.id);
-    }
+    // Process every batch and order with bounded concurrency so a large farm
+    // does not run the whole recalculation one record at a time (while still
+    // avoiding an unbounded stampede of database requests).
+    await runWithConcurrency(
+      batches.map((b: { id: string }) => b.id),
+      5,
+      processBatchInsights
+    );
+    await runWithConcurrency(
+      orders.map((o: { id: string }) => o.id),
+      5,
+      processOrderInsights
+    );
     
     return { success: true, message: `Processed insights for ${batches.length} batches and ${orders.length} orders` };
   } catch (error) {
@@ -66,6 +98,9 @@ export async function processBatchInsights(batchId: string): Promise<void> {
     const feedPrediction = await calculateFeedPrediction(batchId);
     const growthProjection = await calculateGrowthProjection(batchId);
     const pricingSuggestion = await calculatePricingSuggestion(batchId);
+    const feedConversion = await calculateFeedConversion(batchId);
+    const mortalityAlert = await calculateMortalityAlert(batchId);
+    const harvestTiming = await calculateHarvestTiming(batchId);
     
     // Save insights to database
     const insightsToSave: AIInsight[] = [];
@@ -94,6 +129,30 @@ export async function processBatchInsights(batchId: string): Promise<void> {
       });
     }
     
+    if (feedConversion) {
+      insightsToSave.push({
+        related_batch_id: batchId,
+        insight_type: 'feed_conversion',
+        insight_value: feedConversion
+      });
+    }
+    
+    if (mortalityAlert) {
+      insightsToSave.push({
+        related_batch_id: batchId,
+        insight_type: 'mortality_alert',
+        insight_value: mortalityAlert
+      });
+    }
+    
+    if (harvestTiming) {
+      insightsToSave.push({
+        related_batch_id: batchId,
+        insight_type: 'harvest_timing',
+        insight_value: harvestTiming
+      });
+    }
+    
     // Save insights to database
     if (insightsToSave.length > 0) {
       const supabase = createClientServiceRole();
@@ -119,35 +178,57 @@ export async function processBatchInsights(batchId: string): Promise<void> {
 }
 
 /**
- * Process AI insights for a specific order
+ * Process AI insights for a specific order.
+ *
+ * Order insights are keyed by the order id stored inside `insight_value`
+ * (there is no order column on `ai_insights`). Previously they were keyed by
+ * `related_batch_id`, so two orders sharing a batch — or both having no batch —
+ * would overwrite each other. A single delete + a single bulk insert also
+ * replaces the previous per-type round trips.
  */
 export async function processOrderInsights(orderId: string): Promise<void> {
   try {
-    // Calculate order profitability
     const orderProfitability = await calculateOrderProfitability(orderId);
-    
+    const creditRisk = await calculateCreditRisk(orderId);
+
+    const insightsToSave: AIInsight[] = [];
+
     if (orderProfitability) {
-      const supabase = createClientServiceRole();
-      
-      // Delete existing order insights
-      await supabase
-        .from('ai_insights')
-        .delete()
-        .eq('insight_type', 'order_profitability')
-        .eq('related_batch_id', orderProfitability.batchId || null);
-      
-      // Save new insight
-      const { error } = await supabase
-        .from('ai_insights')
-        .insert({
-          related_batch_id: orderProfitability.batchId,
-          insight_type: 'order_profitability',
-          insight_value: orderProfitability
-        });
-      
-      if (error) {
-        console.error('Error saving order profitability insight:', error);
-      }
+      insightsToSave.push({
+        related_batch_id: orderProfitability.batchId,
+        insight_type: 'order_profitability',
+        insight_value: orderProfitability
+      });
+    }
+
+    if (creditRisk) {
+      insightsToSave.push({
+        related_batch_id: creditRisk.batchId,
+        insight_type: 'credit_risk',
+        insight_value: creditRisk
+      });
+    }
+
+    if (insightsToSave.length === 0) return;
+
+    const supabase = createClientServiceRole();
+
+    // Clear this order's previous insights by matching the order id embedded
+    // in the JSON payload, so sibling orders are left untouched.
+    const { error: deleteError } = await supabase
+      .from('ai_insights')
+      .delete()
+      .in('insight_type', ['order_profitability', 'credit_risk'])
+      .filter('insight_value->>orderId', 'eq', orderId);
+
+    if (deleteError) {
+      console.error('Error clearing order insights:', deleteError);
+    }
+
+    const { error } = await supabase.from('ai_insights').insert(insightsToSave);
+
+    if (error) {
+      console.error('Error saving order insights:', error);
     }
   } catch (error) {
     console.error(`Error processing order insights for ${orderId}:`, error);

@@ -239,7 +239,7 @@ export default function Orders() {
       );
     } },
     { key: "location", header: "Location", minWidth: "100px", render: (value: string | null) => value || 'N/A' },
-    { key: "insights", header: "Insights", minWidth: "100px", render: (_: unknown, row: Order) => <InsightBadges orderId={row.id} /> },
+    { key: "insights", header: "Insights", width: "200px", minWidth: "200px", render: (_: unknown, row: Order) => <InsightBadges orderId={row.id} /> },
     { key: "actions", header: "Actions", minWidth: "200px", render: (_: unknown, row: Order) => {
       const status = row.paymentStatus || 'PENDING';
       const isUnpaid = status === 'PENDING' || status === 'PARTIAL';

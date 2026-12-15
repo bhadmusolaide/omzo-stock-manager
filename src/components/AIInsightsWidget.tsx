@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useTopAIInsights, useRecalculateAIInsights } from '@/hooks/useAIInsights';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/Button';
-import { RefreshCw, AlertTriangle, TrendingUp, DollarSign } from 'lucide-react';
+import { RefreshCw, AlertTriangle, TrendingUp, DollarSign, Gauge, Activity, CalendarClock, CreditCard } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 
 export default function AIInsightsWidget() {
@@ -26,6 +26,14 @@ export default function AIInsightsWidget() {
         return <DollarSign className="h-4 w-4" />;
       case 'order_profitability':
         return <TrendingUp className="h-4 w-4" />;
+      case 'feed_conversion':
+        return <Gauge className="h-4 w-4" />;
+      case 'mortality_alert':
+        return <Activity className="h-4 w-4" />;
+      case 'harvest_timing':
+        return <CalendarClock className="h-4 w-4" />;
+      case 'credit_risk':
+        return <CreditCard className="h-4 w-4" />;
       default:
         return <AlertTriangle className="h-4 w-4" />;
     }
@@ -41,6 +49,14 @@ export default function AIInsightsWidget() {
         return <Badge variant="secondary">Pricing</Badge>;
       case 'order_profitability':
         return <Badge variant="secondary">Profit</Badge>;
+      case 'feed_conversion':
+        return <Badge variant="secondary">FCR</Badge>;
+      case 'mortality_alert':
+        return <Badge variant="danger">Health</Badge>;
+      case 'harvest_timing':
+        return <Badge variant="default">Harvest</Badge>;
+      case 'credit_risk':
+        return <Badge variant="danger">Credit</Badge>;
       default:
         return <Badge variant="default">Info</Badge>;
     }

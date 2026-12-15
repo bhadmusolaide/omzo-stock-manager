@@ -37,11 +37,10 @@ export async function calculatePricingSuggestion(batchId: string): Promise<Prici
       return null;
     }
     
-    // Calculate current dressed stock (processed chicken)
-    // Handle both old and new schema for processing outputs
-    // All processing outputs are dressed products
-    const currentDressedStockKg = batch.processing_outputs
-      .reduce((sum: number, p: any) => sum + (p.total_weight_kg || p.quantity || 0), 0);
+    // Calculate current dressed stock (processed chicken).
+    // processing_outputs stores a `quantity` per output record (no weight column).
+    const currentDressedStockKg = (batch.processing_outputs || [])
+      .reduce((sum: number, p: any) => sum + (p.quantity || 0), 0);
     
     // Default values
     const effectiveUnitCost = batch.effective_unit_cost || 0;

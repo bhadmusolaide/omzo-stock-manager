@@ -12,6 +12,7 @@ import Loading from '@/components/ui/Loading';
 import EditBatchModal from '@/features/batches/components/EditBatchModal';
 import ProcessingModal from '@/features/batches/components/ProcessingModal';
 import ProcessingHistoryTable from '@/features/batches/components/ProcessingHistoryTable';
+import MortalityModal from '@/features/batches/components/MortalityModal';
 import FeedUsageModal from '@/components/FeedUsageModal';
 import { BatchCalculator } from '@/features/calculator/components/BatchCalculator';
 import { useUiStore } from '@/store/ui';
@@ -66,11 +67,20 @@ interface Settings {
   allocation_mode: 'per_bird' | 'per_kg';
 }
 
+interface MortalityRecord {
+  id: string;
+  batchId: string;
+  date: string;
+  count: number;
+  notes?: string | null;
+  createdAt: string;
+}
+
 export default function BatchDetail() {
   const params = useParams();
   const batchId = params.id as string;
   const { editBatchOpen, setEditBatch } = useUiStore();
-  const { data: allBatchesData } = useBatches();
+  const { data: allBatchesData, refetch: refetchBatches } = useBatches();
   const allBatches = allBatchesData?.batches || allBatchesData || [];
   const [batch, setBatch] = useState<BatchDetail | null>(null);
   const [weighings, setWeighings] = useState<Weighing[]>([]);
@@ -80,6 +90,8 @@ export default function BatchDetail() {
   const [showAddWeighing, setShowAddWeighing] = useState(false);
   const [showProcessing, setShowProcessing] = useState(false);
   const [showFeedUsage, setShowFeedUsage] = useState(false);
+  const [showMortality, setShowMortality] = useState(false);
+  const [mortalityRecords, setMortalityRecords] = useState<MortalityRecord[]>([]);
   const [feedUsages, setFeedUsages] = useState<FeedUsage[]>([]);
   const [feedStats, setFeedStats] = useState({
     totalPurchased: 0,
@@ -113,7 +125,8 @@ export default function BatchDetail() {
         await Promise.all([
           fetchWeighings(),
           fetchSettings(),
-          fetchFeedData()
+          fetchFeedData(),
+          fetchMortality()
         ]);
         setLoading(false);
       }
@@ -142,6 +155,19 @@ export default function BatchDetail() {
       }
     } catch (err) {
       logger.error('Failed to fetch settings:', err);
+    }
+  };
+
+  const fetchMortality = async () => {
+    if (!batchId) return;
+    try {
+      const response = await fetch(`/api/batches/${batchId}/mortality`);
+      if (response.ok) {
+        const data = await response.json();
+        setMortalityRecords(data.records || []);
+      }
+    } catch (err) {
+      logger.error('Failed to fetch mortality records:', err);
     }
   };
 
@@ -705,6 +731,45 @@ export default function BatchDetail() {
               )}
             </CardContent>
           </Card>
+          <Card className="mt-4">
+            <CardHeader>
+              <div className="flex justify-between items-start">
+                <div>
+                  <CardTitle>Mortality Records</CardTitle>
+                  <p className="text-sm text-gray-500 dark:text-gray-400">
+                    {mortalityRecords.length > 0
+                      ? `${mortalityRecords.reduce((sum, r) => sum + r.count, 0)} birds lost across ${mortalityRecords.length} entries`
+                      : 'No mortality recorded yet'}
+                  </p>
+                </div>
+                <Button onClick={() => setShowMortality(true)}>Record Mortality</Button>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {mortalityRecords.length > 0 ? (
+                <table className="w-full border-collapse border">
+                  <thead>
+                    <tr className="bg-[#1e293b] text-[#f1f5f9]">
+                      <th className="border p-2">Date</th>
+                      <th className="border p-2">Birds Lost</th>
+                      <th className="border p-2">Notes</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {mortalityRecords.map((record) => (
+                      <tr key={record.id}>
+                        <td className="border p-2">{new Date(record.date).toLocaleDateString()}</td>
+                        <td className="border p-2">{record.count}</td>
+                        <td className="border p-2">{record.notes || '-'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <p>No mortality recorded yet.</p>
+              )}
+            </CardContent>
+          </Card>
         </TabsContent>
 
         <TabsContent value="feed" className="mt-4 space-y-4">
@@ -1030,6 +1095,19 @@ export default function BatchDetail() {
           onSuccess={() => {
             setShowFeedUsage(false);
             fetchFeedData();
+          }}
+          batchId={batchId}
+        />
+      )}
+
+      {batch && (
+        <MortalityModal
+          isOpen={showMortality}
+          onClose={() => setShowMortality(false)}
+          onSuccess={() => {
+            setShowMortality(false);
+            fetchMortality();
+            refetchBatches();
           }}
           batchId={batchId}
         />

@@ -3,3 +3,8 @@ export * from './feedPrediction';
 export * from './growthProjection';
 export * from './pricingSuggestion';
 export * from './orderProfitability';
+export * from './feedConversion';
+export * from './growthCurve';
+export * from './mortalityAlert';
+export * from './harvestTiming';
+export * from './creditRisk';

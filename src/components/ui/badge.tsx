@@ -6,9 +6,10 @@ interface BadgeProps {
   children: React.ReactNode;
   variant?: 'default' | 'secondary' | 'success' | 'danger';
   className?: string;
+  title?: string;
 }
 
-export function Badge({ children, variant = 'default', className = '' }: BadgeProps) {
+export function Badge({ children, variant = 'default', className = '', title }: BadgeProps) {
   const variantClasses = {
     default: 'bg-blue-100 text-blue-800',
     secondary: 'bg-gray-100 text-gray-800',
@@ -18,6 +19,7 @@ export function Badge({ children, variant = 'default', className = '' }: BadgePr
 
   return (
     <span
+      title={title}
       className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${variantClasses[variant]} ${className}`}
     >
       {children}

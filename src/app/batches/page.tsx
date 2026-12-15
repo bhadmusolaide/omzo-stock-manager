@@ -110,7 +110,7 @@ export default function Batches() {
         </div>
       )
     },
-    { key: "insights", header: "Insights", minWidth: "120px", render: (_: unknown, row: Batch) => <InsightBadges batchId={row.id} /> },
+    { key: "insights", header: "Insights", width: "200px", minWidth: "200px", render: (_: unknown, row: Batch) => <InsightBadges batchId={row.id} /> },
   ];
 
   const { data: batchesData, isLoading, error, refetch } = useBatches(pagination.page, pagination.limit);
