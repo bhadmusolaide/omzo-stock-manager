@@ -177,7 +177,7 @@ async function main() {
   console.log('isLlmConfigured:', isLlmConfigured(), '| provider:', process.env.LLM_PROVIDER);
   const snapshot = await dataLayer();
 
-  const models = [process.env.LLM_MODEL].filter(Boolean);
+  const models = process.env.LLM_MODEL ? [process.env.LLM_MODEL] : [];
   for (const m of Array.from(new Set(models))) {
     await modelLayer(snapshot, m);
   }
