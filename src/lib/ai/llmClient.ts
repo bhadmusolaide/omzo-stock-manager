@@ -1,17 +1,3 @@
-/**
- * Minimal, dependency-free LLM client used by the natural-language assistant.
- *
- * Supports any OpenAI-compatible chat completions endpoint (OpenAI, Groq,
- * Together, OpenRouter, a local Ollama, ...) as well as Anthropic's Messages
- * API. Configured entirely through environment variables so the provider can
- * be swapped without code changes:
- *
- *   LLM_PROVIDER  openai | anthropic | groq | together | openrouter | ollama  (default openai)
- *   LLM_API_KEY   provider API key (not required for a local ollama)
- *   LLM_MODEL     model name (defaults per provider)
- *   LLM_BASE_URL  optional override of the API base URL
- */
-
 export type ChatRole = 'system' | 'user' | 'assistant';
 
 export interface ChatMessage {
@@ -37,48 +23,17 @@ interface LlmConfig {
   provider: string;
   apiKey: string;
   model: string;
+  baseUrl: string;
 }
 
 function getConfig(): LlmConfig {
-  const provider = (process.env.LLM_PROVIDER || 'openai').trim().toLowerCase();
+  const provider = (process.env.LLM_PROVIDER || '').trim().toLowerCase();
   const apiKey = (process.env.LLM_API_KEY || '').trim();
-  const model = (process.env.LLM_MODEL || '').trim() || defaultModel(provider);
-  return { provider, apiKey, model };
+  const model = (process.env.LLM_MODEL || '').trim();
+  const baseUrl = (process.env.LLM_BASE_URL || '').trim();
+  return { provider, apiKey, model, baseUrl };
 }
 
-function defaultModel(provider: string): string {
-  switch (provider) {
-    case 'anthropic':
-      return 'claude-3-5-sonnet-latest';
-    case 'groq':
-      return 'llama-3.3-70b-versatile';
-    case 'openrouter':
-      // OpenRouter uses "<vendor>/<model>" slugs.
-      return 'openai/gpt-4o-mini';
-    default:
-      return 'gpt-4o-mini';
-  }
-}
-
-function defaultBaseUrl(provider: string): string {
-  switch (provider) {
-    case 'anthropic':
-      return 'https://api.anthropic.com';
-    case 'groq':
-      return 'https://api.groq.com/openai/v1';
-    case 'together':
-      return 'https://api.together.xyz/v1';
-    case 'openrouter':
-      return 'https://openrouter.ai/api/v1';
-    case 'ollama':
-      return 'http://localhost:11434/v1';
-    case 'openai':
-    default:
-      return 'https://api.openai.com/v1';
-  }
-}
-
-/** Whether an LLM provider has been configured. */
 export function isLlmConfigured(): boolean {
   const { apiKey, provider } = getConfig();
   return provider === 'ollama' || Boolean(apiKey);
@@ -99,7 +54,8 @@ async function completeOpenAiCompatible(
   temperature: number,
   maxTokens: number
 ): Promise<string> {
-  const baseUrl = (process.env.LLM_BASE_URL || '').trim() || defaultBaseUrl(config.provider);
+  const baseUrl = config.baseUrl || 'https://api.openai.com/v1';
+
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (config.apiKey) {
     headers.Authorization = `Bearer ${config.apiKey}`;
@@ -134,7 +90,7 @@ async function completeAnthropic(
   temperature: number,
   maxTokens: number
 ): Promise<string> {
-  const baseUrl = (process.env.LLM_BASE_URL || '').trim() || defaultBaseUrl('anthropic');
+  const baseUrl = config.baseUrl || 'https://api.anthropic.com';
   const system = messages
     .filter((m) => m.role === 'system')
     .map((m) => m.content)
@@ -169,7 +125,6 @@ async function completeAnthropic(
   return content.trim();
 }
 
-/** Send a chat conversation to the configured LLM and return its reply. */
 export async function chatComplete(
   messages: ChatMessage[],
   options: ChatOptions = {}

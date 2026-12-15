@@ -177,7 +177,7 @@ async function main() {
   console.log('isLlmConfigured:', isLlmConfigured(), '| provider:', process.env.LLM_PROVIDER);
   const snapshot = await dataLayer();
 
-  const models = [process.env.LLM_MODEL || 'google/gemma-4-26b-a4b-it', 'openai/gpt-4o-mini'];
+  const models = [process.env.LLM_MODEL].filter(Boolean);
   for (const m of Array.from(new Set(models))) {
     await modelLayer(snapshot, m);
   }
